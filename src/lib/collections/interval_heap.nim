@@ -10,6 +10,13 @@ when not declared IntervalHeapModule:
     type IntervalHeap[T] = object
         data: seq[T]
 
+    # 別モジュールからジェネリック探索を実体化しても、内部操作をここで解決する。
+    proc make_heap[T](self: var IntervalHeap[T])
+    proc get_min[T](self: IntervalHeap[T]): T
+    proc get_max[T](self: IntervalHeap[T]): T
+    proc down[T](self: var IntervalHeap[T], k0: int): int {.discardable.}
+    proc up[T](self: var IntervalHeap[T], k0: int, root: int = 1): int {.discardable.}
+
     proc initIntervalHeap[T](): IntervalHeap[T] = discard
 
     proc initIntervalHeap[T](data: seq[T]): IntervalHeap[T] =
@@ -111,7 +118,7 @@ when not declared IntervalHeapModule:
         return k
 
     # ノード k0 から上方向にヒープの性質を維持するために調整 O(logn)
-    proc up[T](self:var IntervalHeap[T], k0: int, root: int = 1): int {.discardable.}=
+    proc up[T](self:var IntervalHeap[T], k0: int, root: int): int =
         var k = k0 
         if (k or 1) < self.data.len and self.data[k and not 1] < self.data[k or 1]:
             swap(self.data[k and not 1], self.data[k or 1])

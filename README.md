@@ -37,6 +37,7 @@
         ├── dp/
         │   └── cumsum2d.nim                       # 長方形領域和を求める二次元累積和
         ├── flow/
+        │   ├── hungarian.nim                       # 長方形コスト行列の最小・最大割当
         │   ├── min_cost_flow_common.nim           # 最小費用流3実装で共有する型と残余グラフ操作
         │   ├── min_cost_flow_heap.nim             # Heap Primal-Dualによる疎グラフ向け最小費用流
         │   ├── min_cost_flow_dense.nim            # 全頂点走査Primal-Dualによる密グラフ向け最小費用流
@@ -47,6 +48,7 @@
         │   ├── permutations.nim                   # 順列・部分順列の列挙
         │   └── product.nim                        # 直積の列挙
         ├── math/
+        │   ├── fast_rand.nim                       # SplitMix64による整数・実数乱数、重複なし抽出
         │   ├── int128.nim                         # C++の符号付き・符号なし128bit整数、入出力・型変換
         │   ├── miller_rabin.nim                   # 64-bit整数向けMiller–Rabin素数判定
         │   └── simd_rand.nim                      # AVX2で8個ずつ生成するSIMD乱数生成器
@@ -60,6 +62,7 @@
         │   │   ├── beam_search_core.nim               # 2層のNode配列・Hash重複排除・セグ木選抜
         │   │   ├── skip_beam.nim                      # 問題ごとの型・評価・遷移・展開を編集するテンプレート
         │   │   └── skip_beam_core.nim                 # 差分更新・複数ターン遷移対応の探索エンジン
+        │   ├── chokudai_search.nim                # 盤面の遅延生成・差分移動を選べるChokudaiサーチ
         │   ├── simulated_annealing.nim            # 時間制限・温度更新・巻き戻しを備えた焼きなましのテンプレート
         │   ├── skip_tour_beam.nim                 # ツアー配列型・世代スキップ対応の編集用テンプレート
         │   ├── skip_tour_beam_core.nim            # 待機経路を保持するオイラーツアー配列型探索エンジン
