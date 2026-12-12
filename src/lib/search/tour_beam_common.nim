@@ -183,18 +183,18 @@ when not declared TourBeamCommonModule:
     template tourPackedSlot(value: uint64): int =
         int(TourPackedIndexMask - (value and TourPackedIndexMask))
 
-    # 1点を書き換え、候補配列へ戻らず左右のパック値だけを比較する。
+    # 更新中の部分木の最悪値を保持し、各段で兄弟の値と比較する。
     proc tourPackedUpdate(values: var openArray[uint64], size, index: int,
             value: uint64, duplicate: static[bool]) =
         var p = size + index
-        values[p] = value
-        p = p shr 1
-        while p > 0:
+        var worst = value
+        values[p] = worst
+        while p > 1:
             when duplicate:
-                if (values[p] and TourPackedIndexMask) != TourPackedIndexMask - uint64(index): break
-            let left = p shl 1
-            values[p] = max(values[left], values[left or 1])
+                if (values[p shr 1] and TourPackedIndexMask) != TourPackedIndexMask - uint64(index): break
+            worst = max(worst, values[p xor 1])
             p = p shr 1
+            values[p] = worst
 
     # 幅到達時に一括構築する。小幅では呼出し負担が勝ち、全体への効果は構築の割合による。
     proc tourCommonBuild[A, S, K, L; Lazy: static[bool]](s: TourCommonSelector[A, S, K, L, Lazy], ordered: static[bool] = false) =

@@ -335,15 +335,12 @@ when not declared SkipTourBeamCoreModule:
         tree.needed.setLen(tree.actions.len)
         tree.direct.setLen(tree.actions.len)
         tree.remap.setLen(tree.actions.len)
-        tree.needed.fill(false)
         tree.direct.fill(false)
         tree.remap.fill(-1)
         var rootNeeded = false
         template mark(parent: int) =
             if parent < 0: rootNeeded = true
-            else:
-                tree.needed[parent] = true
-                tree.direct[parent] = true
+            else: tree.direct[parent] = true
         for c in chosen: mark(c.parent)
         for s in frontier.selectors.items:
             for c in s.candidates: mark(c.parent)
@@ -354,21 +351,27 @@ when not declared SkipTourBeamCoreModule:
                 if child != nil:
                     for c in child.candidates: mark(c.parent)
         if chosen.len == 0: mark(tree.saved)
+        # 退出時に自身の入場が末尾なら、残す子孫はない。直接参照もなければ入場を取り消す。
+        # 各辺の退出時に必ずneededを上書きし、未読のイベントには書き込まない。
         tree.stack.setLen(0)
-        for event in tree.events:
-            if event > 0: tree.stack.add(event-1)
-            else:
-                let node = tree.stack[^1]
-                tree.stack.setLen(tree.stack.len-1)
-                if tree.needed[node] and tree.stack.len > 0: tree.needed[tree.stack[^1]] = true
-        tree.filtered.setLen(0)
-        for event in tree.events:
-            if tree.needed[abs(event)-1]: tree.filtered.add(event)
+        var kept = 0
+        for i in 0..<tree.events.len:
+            let event = tree.events[i]
+            if event < 0:
+                let node = -event-1
+                let retain = tree.direct[node] or tree.events[kept-1] != -event
+                tree.needed[node] = retain
+                if not retain:
+                    dec kept
+                    continue
+            tree.events[kept] = event
+            inc kept
+        tree.events.setLen(kept)
         # 共通接頭辞を経路から分離する。Stateは最後の展開位置に保持する。
         var first = 0
-        var last = tree.filtered.len
-        while not rootNeeded and first < last and tree.filtered[first] == -tree.filtered[last-1]:
-            let node = tree.filtered[first]-1
+        var last = tree.events.len
+        while not rootNeeded and first < last and tree.events[first] == -tree.events[last-1]:
+            let node = tree.events[first]-1
             tree.remap[node] = -tree.prefix.len-2
             tree.prefix.add(tree.actions[node])
             tree.needed[node] = false
@@ -394,7 +397,7 @@ when not declared SkipTourBeamCoreModule:
         tree.actionCount = tree.nextActions.len
         tree.eventCount = 0
         tree.nextActions.setLen(tree.actionCount+chosen.len)
-        tree.nextEvents.setLen(tree.filtered.len+2*chosen.len)
+        tree.nextEvents.setLen(tree.events.len+2*chosen.len)
         # 接頭辞へ移った現在地の番号だけを先に確定する。残りは最初の移動まで旧番号。
         for id in tree.traceIds.mitems:
             if id >= 0 and tree.remap[id] < -1: id = tree.remap[id]
@@ -405,7 +408,7 @@ when not declared SkipTourBeamCoreModule:
         var remaining = chosen.len
         # 配列を逆に読み、入る・戻るを反転すれば反対向きのツアーになる。
         for pos in countdown(last-1, first):
-            let event = -tree.filtered[pos]
+            let event = -tree.events[pos]
             if event > 0:
                 let old = event-1
                 let node = tree.remap[old]
@@ -422,7 +425,7 @@ when not declared SkipTourBeamCoreModule:
                 inc tree.eventCount
         # 根の候補は末尾に置き、先頭での不要な根への復帰を避ける。
         for pos in countdown(first-1, 0):
-            let old = tree.filtered[pos]-1
+            let old = tree.events[pos]-1
             if tree.head[old+1] != 0:
                 tree.skipTourChildren(chosen, best, old, frontier,
                     firstMove, commonDepth, newSaved, remaining)
