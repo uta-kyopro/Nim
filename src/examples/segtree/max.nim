@@ -21,7 +21,7 @@ proc maxEIndex(): (int, int)= (-inf, -1)
 type MaxSegIndex = SegTreeType[(int, int)](maxOpIndex, maxEIndex)
 
 # 使用例
-var base = (0..<10).toSeq.mapIt((A[it], it))
+var base = (0..<A.len).toSeq.mapIt((A[it], it))
 
 var sgMaxIdx = initSegTree(base, maxOpIndex, maxEIndex)
 
@@ -45,9 +45,8 @@ var base3 = A.mapIt((it, 1))
 
 var sgMaxCount = initSegTree(base3, maxCountOp, maxCountE)
 
-echo sgMaxCount.prod(0..<5)
-# 例: A = @[3, 5, 4, 5, 1]
-# (5, 2)
+echo sgMaxCount.prod(0..<A.len)
+# (5, 1)
 
 
 
@@ -98,6 +97,6 @@ var sgMax2 =
     initSegTree(baseMax2, max2CountOp, max2CountE)
 
 echo sgMax2.prod(0..<A.len)
-# max1 = 5, count1 = 2
-# max2 = 4, count2 = 2
+# max1 = 5, count1 = 1
+# max2 = 4, count2 = 1
 

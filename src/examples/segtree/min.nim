@@ -21,7 +21,7 @@ proc minEIndex(): (int, int)= (inf, -1)
 type MinSegIndex = SegTreeType[(int, int)](minOpIndex, minEIndex)
 
 # 使用例
-var base = (0..<10).toSeq.mapIt((A[it], it))
+var base = (0..<A.len).toSeq.mapIt((A[it], it))
 
 var sgMinIdx = initSegTree(base, minOpIndex, minEIndex)
 
@@ -45,8 +45,8 @@ var base2 = A.mapIt((it, 1))
 
 var sgMinCount = initSegTree(base2, minCountOp, minCountE)
 
-echo sgMinCount.prod(0..<5)
-# (1, 2)
+echo sgMinCount.prod(0..<A.len)
+# (1, 1)
 
 
 # ============================================================
@@ -95,8 +95,7 @@ var sgMin2 =
     initSegTree(baseMin2, min2CountOp, min2CountE)
 
 echo sgMin2.prod(0..<A.len)
-# A = @[1,5,3,5,4,4]
 # min1 = 1, count1 = 1
-# min2 = 3, count2 = 1
+# min2 = 2, count2 = 1
 
 

@@ -51,8 +51,8 @@ var sgGcdCount = initSegTree(base, gcdCountOp, gcdCountE)
 let res = sgGcdCount.prod(0..<A.len)
 
 echo res.g
-# 2
+# 6
 
 echo res.count
-# 2
+# 0
 

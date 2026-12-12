@@ -27,16 +27,17 @@ when not declared MinCostFlowBellmanFordModule:
         when defined(debug):
             assert src in 0..<self.len and dst in 0..<self.len and src != dst
             assert flowLimit >= 0
-        result = @[(flow: 0'i64, cost: 0'i64)]
+        result = @[(flow: 0, cost: 0)]
+        var previousUnitCost = FlowZero
         while result[^1].flow < flowLimit:
-            var distance = newSeqWith(self.len, FlowCostInf)
+            var distance = newSeqWith(self.len, FlowDistanceInf)
             var parentNode = newSeqWith(self.len, -1)
             var parentEdge = newSeqWith(self.len, -1)
-            distance[src] = 0
+            distance[src] = FlowZero
             for iteration in 0..<self.len:
                 var updated = false
                 for node in 0..<self.len:
-                    if distance[node] == FlowCostInf: continue
+                    if distance[node] == FlowDistanceInf: continue
                     for edgeIndex, edge in self.data.graph[node]:
                         if edge.cap <= 0: continue
                         let nextDistance = distance[node] + edge.cost
@@ -52,7 +53,7 @@ when not declared MinCostFlowBellmanFordModule:
             if parentNode[dst] < 0: break
             let amount = self.data.augment(parentNode, parentEdge, src, dst,
                 flowLimit - result[^1].flow)
-            result.appendSlopePoint(amount)
+            result.appendSlopePoint(previousUnitCost, amount)
 
     proc flow(self: var MinCostFlowBellmanFord, src, dst: int,
         flowLimit: FlowCap = high(FlowCap)): FlowResult =

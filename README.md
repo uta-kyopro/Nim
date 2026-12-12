@@ -12,8 +12,11 @@
 
 ```text
 .
+├── docs/                                         # 利用方法・チートシート
 └── src/
     ├── examples/                                 # ライブラリの使用例・実問題サンプル
+    ├── temp/
+    │   └── tourBeamTemp.nim                      # 提出用の単一ファイル版Tour Beam
     └── lib/
         ├── header.nim                              # 共通import、入出力、演算子、メモ化などの基本機能
         ├── collections/
@@ -61,6 +64,7 @@
         │   ├── skip_tour_beam.nim                 # ツアー配列型・世代スキップ対応の編集用テンプレート
         │   ├── skip_tour_beam_core.nim            # 待機経路を保持するオイラーツアー配列型探索エンジン
         │   ├── tour_beam.nim                      # 経路配列型・1ターン遷移専用の編集用テンプレート
+        │   ├── tour_beam_common.nim               # Tour Beam・Skip Tour Beam共通の候補選抜と盤面操作
         │   └── tour_beam_core.nim                 # 経路配列・葉の境界による差分更新探索エンジン
         └── utils/
             └── timer.nim                          # 単調時計による経過時間・期限判定Timer

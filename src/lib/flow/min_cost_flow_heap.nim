@@ -28,15 +28,16 @@ when not declared MinCostFlowHeapModule:
         when defined(debug):
             assert src in 0..<self.len and dst in 0..<self.len and src != dst
             assert flowLimit >= 0
-        result = @[(flow: 0'i64, cost: 0'i64)]
+        result = @[(flow: 0, cost: 0)]
         var potential = self.data.initialPotential(src)
+        var previousUnitCost = FlowZero
         while result[^1].flow < flowLimit:
-            var distance = newSeqWith(self.len, FlowCostInf)
+            var distance = newSeqWith(self.len, FlowDistanceInf)
             var parentNode = newSeqWith(self.len, -1)
             var parentEdge = newSeqWith(self.len, -1)
-            var queue = initHeapQueue[(FlowCost, int)]()
-            distance[src] = 0
-            queue.push((0'i64, src))
+            var queue = initHeapQueue[(FlowDistance, int)]()
+            distance[src] = FlowZero
+            queue.push((FlowZero, src))
             while queue.len > 0:
                 let (currentDistance, node) = queue.pop()
                 if currentDistance != distance[node]: continue
@@ -51,10 +52,10 @@ when not declared MinCostFlowHeapModule:
                         queue.push((nextDistance, edge.dst))
             if parentNode[dst] < 0: break
             for node in 0..<self.len:
-                if distance[node] != FlowCostInf: potential[node] += distance[node]
+                if distance[node] != FlowDistanceInf: potential[node] = potential[node] + distance[node]
             let amount = self.data.augment(parentNode, parentEdge, src, dst,
                 flowLimit - result[^1].flow)
-            result.appendSlopePoint(amount)
+            result.appendSlopePoint(previousUnitCost, amount)
 
     proc flow(self: var MinCostFlowHeap, src, dst: int,
         flowLimit: FlowCap = high(FlowCap)): FlowResult =

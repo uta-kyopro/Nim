@@ -27,18 +27,19 @@ when not declared MinCostFlowDenseModule:
         when defined(debug):
             assert src in 0..<self.len and dst in 0..<self.len and src != dst
             assert flowLimit >= 0
-        result = @[(flow: 0'i64, cost: 0'i64)]
+        result = @[(flow: 0, cost: 0)]
         var potential = self.data.initialPotential(src)
+        var previousUnitCost = FlowZero
         while result[^1].flow < flowLimit:
-            var distance = newSeqWith(self.len, FlowCostInf)
+            var distance = newSeqWith(self.len, FlowDistanceInf)
             var parentNode = newSeqWith(self.len, -1)
             var parentEdge = newSeqWith(self.len, -1)
             var used = newSeq[bool](self.len)
-            distance[src] = 0
+            distance[src] = FlowZero
             for _ in 0..<self.len:
                 var node = -1
                 for candidate in 0..<self.len:
-                    if not used[candidate] and distance[candidate] != FlowCostInf and
+                    if not used[candidate] and distance[candidate] != FlowDistanceInf and
                         (node < 0 or distance[candidate] < distance[node]):
                         node = candidate
                 if node < 0: break
@@ -53,10 +54,10 @@ when not declared MinCostFlowDenseModule:
                         parentEdge[edge.dst] = edgeIndex
             if parentNode[dst] < 0: break
             for node in 0..<self.len:
-                if distance[node] != FlowCostInf: potential[node] += distance[node]
+                if distance[node] != FlowDistanceInf: potential[node] = potential[node] + distance[node]
             let amount = self.data.augment(parentNode, parentEdge, src, dst,
                 flowLimit - result[^1].flow)
-            result.appendSlopePoint(amount)
+            result.appendSlopePoint(previousUnitCost, amount)
 
     proc flow(self: var MinCostFlowDense, src, dst: int,
         flowLimit: FlowCap = high(FlowCap)): FlowResult =

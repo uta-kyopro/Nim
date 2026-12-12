@@ -4,7 +4,8 @@ include ../header
 # 静的次元の点集合に対するKD-tree。
 # 点は構築後不変で、検索結果には入力時のindexを返す。
 # 計算量（平均）: 構築 O(n log n)、最近傍 O(log n)、k近傍 O(log n + k log k)。
-# 半径・直方体検索は O(log n + m)。各検索の最悪計算量は O(n)（k近傍は O(n log k)）。
+# 半径・直方体検索は走査後に結果 m 件を O(m log m) でソートする。
+# 整数座標の距離比較には整数を使い、返り値の距離二乗だけを float64 に丸める。
 when not declared KdTreeModule:
     const KdTreeModule = true
 
@@ -22,11 +23,74 @@ when not declared KdTreeModule:
             root: int
 
         KdNeighbor = tuple[index: int, distanceSquared: float64]
+        # 64bit座標の差の二乗は最大128bit。K軸分の加算の繰り上がりも保持する。
+        KdIntegerDistance = tuple[top, hi, lo: uint64]
+        KdHeapItem[D] = object
+            distance: D
+            index: int
+
+    proc `<`[D](a, b: KdHeapItem[D]): bool =
+        # 最も遠い点を先頭に置き、同距離では入力順の遅い点から取り除く。
+        if a.distance == b.distance: a.index > b.index
+        else: a.distance > b.distance
+
+    proc kdSquare(x: uint64): KdIntegerDistance =
+        let a = x shr 32
+        let b = x and 0xffffffff'u64
+        let low = b * b
+        if a == 0: return (0'u64, 0'u64, low)
+        let cross = a * b
+        result.lo = low + (cross shl 33)
+        result.hi = a * a + (cross shr 31) + uint64(result.lo < low)
+
+    proc kdRadiusBound(radius: float64): KdIntegerDistance =
+        # 整数距離との比較には floor(radius²) を使う。仮数を先に二乗して
+        # 境界のすぐ外側にある点が丸めによって含まれるのを防ぐ。
+        if radius < 1.0: return
+        if radius >= 18446744073709551616.0 * 4294967296.0:
+            return (high(uint64), high(uint64), high(uint64))
+        let (fraction, exponent) = frexp(radius)
+        result = kdSquare(uint64(fraction * 9007199254740992.0))
+        for _ in 0..<2 * (53 - exponent):
+            result.lo = (result.lo shr 1) or (result.hi shl 63)
+            result.hi = result.hi shr 1
+        for _ in 0..<2 * (exponent - 53):
+            result.top = (result.top shl 1) or (result.hi shr 63)
+            result.hi = (result.hi shl 1) or (result.lo shr 63)
+            result.lo = result.lo shl 1
+
+    proc kdAxisSquared[T](a, b: T): auto =
+        when T is SomeInteger:
+            # 大小を元の型で判定し、符号をまたぐ差も符号なしで正確に取る。
+            let x = cast[uint64](a)
+            let y = cast[uint64](b)
+            kdSquare(if a < b: y - x else: x - y)
+        else:
+            let d = float64(a) - float64(b)
+            d * d
+
+    proc kdDistance[K, T](a, b: KdPoint[K, T]): auto =
+        var total: typeof(kdAxisSquared(a[0], b[0]))
+        for axis in 0..<K:
+            let term = kdAxisSquared(a[axis], b[axis])
+            when T is SomeInteger:
+                total.lo += term.lo
+                let carry = uint64(total.lo < term.lo)
+                let upper = term.hi + carry
+                total.hi += upper
+                total.top += uint64(total.hi < upper)
+            else:
+                total += term
+        total
+
+    proc kdFloat(d: KdIntegerDistance): float64 =
+        const base = 18446744073709551616.0
+        (float64(d.top) * base + float64(d.hi)) * base + float64(d.lo)
+
+    template kdFloat(d: float64): float64 = d
 
     proc squaredDistance[K, T](a, b: KdPoint[K, T]): float64 =
-        for axis in 0..<K:
-            let d = float64(a[axis]) - float64(b[axis])
-            result += d * d
+        kdFloat(kdDistance(a, b))
 
     proc pointLess[K, T](points: openArray[KdPoint[K, T]],
         a, b, axis: int): bool =
@@ -93,84 +157,81 @@ when not declared KdTreeModule:
         query: KdPoint[K, T]): KdNeighbor =
         if self.root < 0: return (-1, Inf)
         result = (-1, Inf)
-        var stack = @[(self.root, 0.0)]
+        type D = typeof(kdDistance(query, query))
+        var best: D
+        var stack = @[(self.root, default(D))]
         while stack.len > 0:
             let (node, lowerBound) = stack.pop()
-            if node < 0 or lowerBound > result.distanceSquared: continue
+            if node < 0 or (result.index >= 0 and lowerBound > best): continue
             let current = self.nodes[node]
-            let distance = squaredDistance(current.point, query)
-            if distance < result.distanceSquared or
-                (distance == result.distanceSquared and
-                current.originalIndex < result.index):
-                result = (current.originalIndex, distance)
-            let delta = float64(query[current.axis]) -
-                float64(current.point[current.axis])
-            let near = if delta < 0: current.left else: current.right
-            let far = if delta < 0: current.right else: current.left
-            if delta * delta <= result.distanceSquared:
-                stack.add((far, delta * delta))
-            stack.add((near, 0.0))
+            let distance = kdDistance(current.point, query)
+            if result.index < 0 or distance < best or
+                    (distance == best and current.originalIndex < result.index):
+                best = distance
+                result.index = current.originalIndex
+            let axis = current.axis
+            let leftFirst = query[axis] < current.point[axis]
+            let bound = kdAxisSquared(query[axis], current.point[axis])
+            if bound <= best:
+                stack.add(((if leftFirst: current.right else: current.left), bound))
+            stack.add(((if leftFirst: current.left else: current.right), default(D)))
+        result.distanceSquared = kdFloat(best)
 
     proc kNearest[K, T](self: KdTree[K, T], query: KdPoint[K, T],
         count: Natural): seq[KdNeighbor] =
         if count == 0 or self.root < 0: return
         let limit = min(count, self.nodes.len)
-        # 負距離を使い、HeapQueueの先頭を現在の最悪候補にする。
-        var heap = initHeapQueue[(float64, int)]()
-        var stack = @[(self.root, 0.0)]
+        type D = typeof(kdDistance(query, query))
+        var heap = initHeapQueue[KdHeapItem[D]]()
+        var stack = @[(self.root, default(D))]
         while stack.len > 0:
             let (node, lowerBound) = stack.pop()
-            let currentWorst = if heap.len < limit: Inf else: -heap[0][0]
-            if node < 0 or lowerBound > currentWorst: continue
+            if node < 0 or (heap.len == limit and lowerBound > heap[0].distance): continue
             let current = self.nodes[node]
-            let distance = squaredDistance(current.point, query)
-            let candidate = (-distance, -current.originalIndex)
+            let candidate = KdHeapItem[D](distance: kdDistance(current.point, query),
+                index: current.originalIndex)
             if heap.len < limit:
                 heap.push(candidate)
             elif candidate > heap[0]:
                 discard heap.pop()
                 heap.push(candidate)
-            let delta = float64(query[current.axis]) -
-                float64(current.point[current.axis])
-            let near = if delta < 0: current.left else: current.right
-            let far = if delta < 0: current.right else: current.left
-            let worst = if heap.len < limit: Inf else: -heap[0][0]
-            if delta * delta <= worst:
-                stack.add((far, delta * delta))
-            stack.add((near, 0.0))
-        result = newSeqOfCap[KdNeighbor](heap.len)
-        while heap.len > 0:
+            let axis = current.axis
+            let leftFirst = query[axis] < current.point[axis]
+            let bound = kdAxisSquared(query[axis], current.point[axis])
+            if heap.len < limit or bound <= heap[0].distance:
+                stack.add(((if leftFirst: current.right else: current.left), bound))
+            stack.add(((if leftFirst: current.left else: current.right), default(D)))
+        result.setLen(heap.len)
+        for i in countdown(heap.len-1, 0):
             let item = heap.pop()
-            result.add((-item[1], -item[0]))
-        result.sort(proc(a, b: KdNeighbor): int =
-            result = cmp(a.distanceSquared, b.distanceSquared)
-            if result == 0: result = cmp(a.index, b.index))
+            result[i] = (item.index, kdFloat(item.distance))
 
     proc radiusSearch[K, T](self: KdTree[K, T], query: KdPoint[K, T],
         radius: SomeNumber): seq[KdNeighbor] =
-        let radiusSquared = float64(radius) * float64(radius)
-        if radius >= 0:
-            var stack = @[self.root]
-            while stack.len > 0:
-                let node = stack.pop()
-                if node < 0: continue
-                let current = self.nodes[node]
-                let distance = squaredDistance(current.point, query)
-                if distance <= radiusSquared:
-                    result.add((current.originalIndex, distance))
-                let delta = float64(query[current.axis]) -
-                    float64(current.point[current.axis])
-                if delta <= 0:
-                    stack.add(current.left)
-                    if delta * delta <= radiusSquared:
-                        stack.add(current.right)
-                else:
-                    stack.add(current.right)
-                    if delta * delta <= radiusSquared:
-                        stack.add(current.left)
-        result.sort(proc(a, b: KdNeighbor): int =
-            result = cmp(a.distanceSquared, b.distanceSquared)
-            if result == 0: result = cmp(a.index, b.index))
+        if not (radius >= 0) or self.root < 0: return
+        type D = typeof(kdDistance(query, query))
+        when T is SomeInteger:
+            when typeof(radius) is SomeInteger:
+                let radiusSquared = kdSquare(uint64(radius))
+            else:
+                let radiusSquared = kdRadiusBound(float64(radius))
+        else:
+            let radiusSquared = float64(radius) * float64(radius)
+        var matches: seq[(D, int)]
+        var stack = @[self.root]
+        while stack.len > 0:
+            let node = stack.pop()
+            if node < 0: continue
+            let current = self.nodes[node]
+            let distance = kdDistance(current.point, query)
+            if distance <= radiusSquared: matches.add((distance, current.originalIndex))
+            let axis = current.axis
+            let crosses = kdAxisSquared(query[axis], current.point[axis]) <= radiusSquared
+            if crosses or query[axis] < current.point[axis]: stack.add(current.left)
+            if crosses or query[axis] >= current.point[axis]: stack.add(current.right)
+        matches.sort()
+        result = newSeqOfCap[KdNeighbor](matches.len)
+        for (distance, index) in matches: result.add((index, kdFloat(distance)))
 
     proc rangeSearch[K, T](self: KdTree[K, T],
         lower, upper: KdPoint[K, T]): seq[int] =
