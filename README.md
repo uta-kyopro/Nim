@@ -16,6 +16,8 @@
 └── src/
     ├── examples/                                 # ライブラリの使用例・実問題サンプル
     ├── temp/
+    │   ├── ahc021.nim                            # 時空間BFSの提出用単一ファイル版（球の交換）
+    │   ├── ahc076.nim                            # 時空間BFSの提出用単一ファイル版（山の移動）
     │   └── tourBeamTemp.nim                      # 提出用の単一ファイル版Tour Beam
     └── lib/
         ├── header.nim                              # 共通import、入出力、演算子、メモ化などの基本機能
@@ -66,6 +68,7 @@
         │   ├── simulated_annealing.nim            # 時間制限・温度更新・巻き戻しを備えた焼きなましのテンプレート
         │   ├── skip_tour_beam.nim                 # ツアー配列型・世代スキップ対応の編集用テンプレート
         │   ├── skip_tour_beam_core.nim            # 待機経路を保持するオイラーツアー配列型探索エンジン
+        │   ├── temporal_bfs.nim                   # 時間区間の圧縮・経路復元・時空間BFSのテンプレート
         │   ├── tour_beam.nim                      # 経路配列型・1ターン遷移専用の編集用テンプレート
         │   ├── tour_beam_common.nim               # Tour Beam・Skip Tour Beam共通の候補選抜と盤面操作
         │   └── tour_beam_core.nim                 # 経路配列・葉の境界による差分更新探索エンジン
